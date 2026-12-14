@@ -302,12 +302,50 @@ rates_yrs_status_all_2124 = bind_rows(
 print(rates_yrs_status_all_2124, n = Inf)
 write_csv(rates_yrs_status_all_2124, "results/rate_by_years_in_us_status_all_2021_2024.csv")
 
-# US-born reference lines (men + women, 2021-2024)
+## avg rates 2021-2024 pooled 
+imm_all_2124 %>%
+  bind_rows(mutate(., immig_status = "All Immigrants")) %>%
+  group_by(immig_status) %>%
+  summarize(population = sum(perwt),
+    incarcerated = sum(perwt * incarc),
+    .groups = "drop") %>%
+  mutate(rate_pct = 100 * incarcerated / population)
+
+imm_all_2124 %>%
+  filter(year - yrimmig >= 15) %>%
+  summarize(population   = sum(perwt),
+            incarcerated = sum(perwt * incarc)) %>%
+  mutate(rate_pct = 100 * incarcerated / population)
+
+imm_all_2124 %>%
+  filter(year - yrimmig >= 15, immig_status == "Illegal immigrants") %>%
+  summarize(population   = sum(perwt),
+            incarcerated = sum(perwt * incarc)) %>%
+  mutate(rate_pct = 100 * incarcerated / population)
+
+legals_pooled = imm_all_2124 %>%
+  filter(immig_status == "Legal immigrants") %>%
+  mutate(cit = if_else(citizen == 2, "Naturalized", "Noncitizen")) %>%
+  group_by(cit) %>%
+  summarize(population   = sum(perwt),
+            incarcerated = sum(perwt * incarc),
+            .groups = "drop") %>%
+  mutate(rate_pct     = 100 * incarcerated / population,
+         pct_of_pop   = 100 * population / sum(population),
+         pct_of_inc   = 100 * incarcerated / sum(incarcerated))
+
+legals_pooled
+
+write.table(legals_pooled, sep = "\t", row.names = FALSE, quote = FALSE)
+
+## US-born reference lines (men + women, 2021-2024), avg rates
 us_ref_all_2124 = acs %>%
   filter(year %in% 2021:2024, immig_status == "Native-born citizens") %>%
   summarise(all   = 100 * sum(perwt * incarc) / sum(perwt),
             white = 100 * sum(perwt * incarc * (race == 1 & hispan == 0)) /
                           sum(perwt * (race == 1 & hispan == 0)))
+
+print(us_ref_all_2124)
 
 ggplot(rates_yrs_status_all_2124, aes(x = yrs_us, y = rate_pct, color = group)) +
   geom_hline(yintercept = us_ref_all_2124$all,   color = "#3043B4", linetype = "dashed", linewidth = 1) +
@@ -426,8 +464,28 @@ acs %>%
             mean_arr_age     = weighted.mean(arr_age, perwt),
             pct_arrived_by15 = 100 * weighted.mean(arr_age <= 15, perwt))
 
-funnel(acs, status_mi) %>% filter(group == "Illegal immigrants")
+acs %>%
+  filter(year %in% 2021:2024) %>%
+  mutate(group = case_when(
+    immig_status == "Native-born citizens" ~ "US-born",
+    year - yrimmig >= 15                   ~ "Immigrants, 15+ years",
+    TRUE                                   ~ "Immigrants, under 15 years")) %>%
+  group_by(group) %>%
+  summarise(avg_age         = weighted.mean(age, perwt),
+            avg_arrival_age = weighted.mean(arr_age, perwt, na.rm = TRUE),
+            population      = sum(perwt),
+            .groups = "drop")
 
+acs %>%
+  filter(year %in% 2021:2024, immig_status != "Native-born citizens") %>%
+  mutate(arr_age = pmax(0, age - (year - yrimmig))) %>%
+  summarise(avg_arrival_age = weighted.mean(arr_age, perwt, na.rm = TRUE),
+            median_arrival_age = matrixStats::weightedMedian(arr_age, perwt, na.rm = TRUE))
+
+acs %>%
+  filter(year %in% 2021:2024, immig_status != "Native-born citizens", !is.na(yrimmig)) %>%
+  mutate(arr_age = pmax(0, age - (year - yrimmig))) %>%
+  summarise(pct_by15 = 100 * sum(perwt[arr_age <= 15]) / sum(perwt))
 
 ## FINAL table: Illegal immigrants only ------------------------------------------------------
 # MI sample: men who arrived by 15; territories counted as foreign; 2008-2024 pooled
@@ -662,6 +720,115 @@ ggplot(rates_age_status, aes(x = age, y = rate_pct, color = group, linetype = gr
   theme(axis.title.x = element_text(size = 20, color = "gray40", margin = margin(t = 10)))
 
 ggsave("results/rate_by_age_status_5yr_2021_2024.png", width = 15, height = 10, device = png)
+
+## incarceration by age, 10+ years of residence for immigrants
+age_2124_10 = acs %>%
+  filter(year %in% 2021:2024,
+         immig_status == "Native-born citizens" |
+           (immig_status != "Native-born citizens" & year - yrimmig >= 10))
+
+rates_age_status_10 = bind_rows(
+  age_2124_10 %>% mutate(group = if_else(immig_status == "Native-born citizens", "US-born", as.character(immig_status))),
+  age_2124_10 %>% filter(immig_status != "Native-born citizens") %>% mutate(group = "All immigrants")) %>%
+  group_by(group, age) %>%
+  summarise(population   = sum(perwt),
+            incarcerated = sum(perwt * incarc),
+            .groups = "drop") %>%
+  mutate(rate_pct = 100 * incarcerated / population)
+
+print(rates_age_status_10, n = Inf)
+write_csv(rates_age_status_10, "results/rate_by_age_status_10yr_2021_2024.csv")
+
+ggplot(rates_age_status_10, aes(x = age, y = rate_pct, color = group, linetype = group)) +
+  geom_line(linewidth = 1.8) +
+  scale_color_manual(values = colors_age, breaks = names(colors_age)) +
+  scale_linetype_manual(values = linetypes_age, breaks = names(linetypes_age)) +
+  scale_x_continuous(breaks = seq(18, 54, by = 6), expand = c(0.02, 0)) +
+  scale_y_continuous(labels = function(x) paste0(x, "%"), limits = c(0, NA), expand = c(0.02, 0)) +
+  labs(
+    title = "Incarceration Rate by Age and Legal Status, 2021–2024",
+    subtitle = "Men and women ages 18–54; immigrants with 10+ years in the US, ACS 2021–2024 pooled\nPeople born in US territories counted as US-born",
+    x = "Age", y = NULL, color = NULL, linetype = NULL,
+    caption = "Source: ACS 2021–2024 via IPUMS. Incarceration = institutional group quarters. Legal status imputed (residual method), with undercount adjustment for illegal immigrants.") +
+  theme_cato +
+  theme(axis.title.x = element_text(size = 20, color = "gray40", margin = margin(t = 10)))
+
+ggsave("results/rate_by_age_status_10yr_2021_2024.png", width = 15, height = 10, device = png)
+
+## incarceration by age, 15+ years of residence for immigrants
+age_2124_15 = acs %>%
+  filter(year %in% 2021:2024,
+         immig_status == "Native-born citizens" |
+           (immig_status != "Native-born citizens" & year - yrimmig >= 15))
+
+rates_age_status_15 = bind_rows(
+  age_2124_15 %>% mutate(group = if_else(immig_status == "Native-born citizens", "US-born", as.character(immig_status))),
+  age_2124_15 %>% filter(immig_status != "Native-born citizens") %>% mutate(group = "All immigrants")) %>%
+  group_by(group, age) %>%
+  summarise(population   = sum(perwt),
+            incarcerated = sum(perwt * incarc),
+            .groups = "drop") %>%
+  mutate(rate_pct = 100 * incarcerated / population)
+
+print(rates_age_status_15, n = Inf)
+write_csv(rates_age_status_15, "results/rate_by_age_status_15yr_2021_2024.csv")
+
+ggplot(rates_age_status_15, aes(x = age, y = rate_pct, color = group, linetype = group)) +
+  geom_line(linewidth = 1.8) +
+  scale_color_manual(values = colors_age, breaks = names(colors_age)) +
+  scale_linetype_manual(values = linetypes_age, breaks = names(linetypes_age)) +
+  scale_x_continuous(breaks = seq(18, 54, by = 6), expand = c(0.02, 0)) +
+  scale_y_continuous(labels = function(x) paste0(x, "%"), limits = c(0, NA), expand = c(0.02, 0)) +
+  labs(
+    title = "Incarceration Rate by Age and Legal Status, 2021–2024",
+    subtitle = "Men and women ages 18–54; immigrants with 15+ years in the US, ACS 2021–2024 pooled\nPeople born in US territories counted as US-born",
+    x = "Age", y = NULL, color = NULL, linetype = NULL,
+    caption = "Source: ACS 2021–2024 via IPUMS. Incarceration = institutional group quarters. Legal status imputed (residual method), with undercount adjustment for illegal immigrants.") +
+  theme_cato +
+  theme(axis.title.x = element_text(size = 20, color = "gray40", margin = margin(t = 10)))
+
+ggsave("results/rate_by_age_status_15yr_2021_2024.png", width = 15, height = 10, device = png)
+
+# datawrapper format for 15+
+rates_age_status_15 %>%
+  select(age, group, rate_pct) %>%
+  pivot_wider(names_from = group, values_from = rate_pct) %>%
+  select(age, `US-born`, `All immigrants`, `Legal immigrants`, `Illegal immigrants`) %>%
+  write_csv("results/rate_by_age_status_15yr_2021_2024_datawrapper.csv")
+
+# 2024 only
+age_2024_15 = acs %>%
+  filter(year == 2024,
+         immig_status == "Native-born citizens" |
+           (immig_status != "Native-born citizens" & year - yrimmig >= 15))
+
+rates_age_status_15_2024 = bind_rows(
+  age_2024_15 %>% mutate(group = if_else(immig_status == "Native-born citizens", "US-born", as.character(immig_status))),
+  age_2024_15 %>% filter(immig_status != "Native-born citizens") %>% mutate(group = "All immigrants")) %>%
+  group_by(group, age) %>%
+  summarise(population   = sum(perwt),
+            incarcerated = sum(perwt * incarc),
+            .groups = "drop") %>%
+  mutate(rate_pct = 100 * incarcerated / population)
+
+print(rates_age_status_15_2024, n = Inf)
+write_csv(rates_age_status_15_2024, "results/rate_by_age_status_15yr_2024.csv")
+
+ggplot(rates_age_status_15_2024, aes(x = age, y = rate_pct, color = group, linetype = group)) +
+  geom_line(linewidth = 1.8) +
+  scale_color_manual(values = colors_age, breaks = names(colors_age)) +
+  scale_linetype_manual(values = linetypes_age, breaks = names(linetypes_age)) +
+  scale_x_continuous(breaks = seq(18, 54, by = 6), expand = c(0.02, 0)) +
+  scale_y_continuous(labels = function(x) paste0(x, "%"), limits = c(0, NA), expand = c(0.02, 0)) +
+  labs(
+    title = "Incarceration Rate by Age and Legal Status, 2024",
+    subtitle = "Men and women ages 18–54; immigrants with 15+ years in the US, ACS 2024\nPeople born in US territories counted as US-born",
+    x = "Age", y = NULL, color = NULL, linetype = NULL,
+    caption = "Source: ACS 2024 via IPUMS. Incarceration = institutional group quarters. Legal status imputed (residual method), with undercount adjustment for illegal immigrants.") +
+  theme_cato +
+  theme(axis.title.x = element_text(size = 20, color = "gray40", margin = margin(t = 10)))
+
+ggsave("results/rate_by_age_status_15yr_2024.png", width = 15, height = 10, device = png)
 
 # what percent of the incarcerated pop is women 2021-2024
 acs %>%
