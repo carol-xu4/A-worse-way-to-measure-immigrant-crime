@@ -6,6 +6,16 @@ setwd("C:/Users/CarolXu/OneDrive - Cato Institute/Desktop/MI incarceration rates
 
 acs = readRDS("data/output/acs_residualmethod.rds")
 
+acs %>%
+  mutate(nativity_census = if_else(bpl <= 120 | citizen == 1, "US-born", "Foreign-born")) %>%
+  count(immig_status, nativity_census, wt = perwt)
+
+acs %>%
+  mutate(nativity_census = if_else(bpl <= 120 | citizen == 1, "US-born", "Foreign-born")) %>%
+  filter((immig_status == "Native-born citizens" & nativity_census == "Foreign-born") |
+         (immig_status == "Legal immigrants" & nativity_census == "US-born")) %>%
+  count(immig_status, bpl, citizen, wt = perwt, sort = TRUE)
+
 # this extract contains only 2008-2024 since medicaid/medicare variables did not exist before then
 # for analyses on illegal immigrants, MI also excludes 2006 & 2007
 # MI does not report any counts. Only odds ratios ???
