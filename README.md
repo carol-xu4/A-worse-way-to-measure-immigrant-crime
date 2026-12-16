@@ -7,10 +7,10 @@ The post responds to the Manhattan Institute's report [A Better Way to Measure I
 ## Repository structure
 | Folder | Contents |
 |---|---|
-| [`data-code/`](data-code/) | Cleaning scripts. Read the raw IPUMS extracts from `data/input/`, then write cleaned files to `data/output/` |
-| [`analysis/illegals/`](analysis/illegals/) | Main analysis: MI replication, sample exclusions, corrected definitions, legal status, years of residence, and age |
-| [`analysis/arrival/`](analysis/arrival/) | Arrival-cohort analysis: incarceration rates by survey year and year of arrival |
-| `data/` | **Not included in this repository** (see Data below) |
+| [`data-code/`](data-code/) | Cleaning scripts, including the residual method. Read the raw IPUMS extracts from `data/input/`, then write cleaned files to `data/output/` |
+| [`analysis/illegals.R/`](analysis/illegals.R/) | Main analysis: MI replication, sample exclusions, corrected definitions, legal status, years of residence, and age |
+| [`analysis/arrival.R/`](analysis/arrival.R/) | Arrival-cohort analysis: incarceration rates by survey year and year of arrival |
+| `data/` | **Not included in this repository**  |
 
 ## Data
 All data come from the American Community Survey (ACS) 1-year samples, downloaded from [IPUMS USA](https://usa.ipums.org/). The `data/` folder is excluded from the repository because of file size and IPUMS redistribution terms. To reproduce the analysis:
